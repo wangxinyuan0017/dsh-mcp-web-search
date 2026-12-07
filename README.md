@@ -5,11 +5,12 @@
 - 为 DSH 提供联网搜索能力
 
 ## 安装与使用
-你可以前往本仓库的 [Releases](https://github.com/wangxinyuan0017/dsh-mcp-web-search/releases) 页面下载最新的 `.tgz` 安装包。
-配置说明请参考 [MCP.md](./MCP.md)。
+你可以前往本仓库的 [Releases](https://github.com/wangxinyuan0017/dsh-mcp-web-search/releases) 页面下载最新的 `.tgz` 安装包
+配置说明请参考 [MCP.md](./MCP.md)
 
 ## 开源协议
-本项目基于 MIT License 开源。
+本项目基于 MIT License 开源
+
 搜索效果：
 <img width="1005" height="814" alt="image" src="https://github.com/user-attachments/assets/a8c77127-73b5-4099-ab39-30e1cdec31af" />
 DSH配置选项：
