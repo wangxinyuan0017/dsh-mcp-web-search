@@ -10,3 +10,7 @@
 
 ## 开源协议
 本项目基于 MIT License 开源。
+搜索效果：
+<img width="1005" height="814" alt="image" src="https://github.com/user-attachments/assets/a8c77127-73b5-4099-ab39-30e1cdec31af" />
+DSH配置选项：
+<img width="1002" height="569" alt="image" src="https://github.com/user-attachments/assets/cf308a9d-26bc-4edc-a490-29405d8b2f6e" />
