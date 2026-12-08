@@ -3,13 +3,20 @@
  * YuanSearch MCP server (stdio transport, zero dependencies).
  *
  * Exposes one tool, `web_search`, backed by the same retrieval pipeline the DSH
- * provider uses. Any MCP client — Claude Code, DSH via an MCP bundle, or a
- * custom agent — can call it without knowing anything about DSH.
+ * provider uses. Any MCP client can call it without knowing anything about DSH.
  *
  * Protocol messages are newline-delimited JSON-RPC 2.0 on stdin/stdout; logs go
  * to stderr so they never corrupt the stream.
+ *
+ * Route configuration (all three are required to enable the semantic layer):
+ *   YS_BASEURL  OpenAI-compatible API base, including the version path
+ *   YS_APIKEY   bearer token
+ *   YS_MODEL    model id on that route
+ * With any of them missing the server still searches, but returns no summaries
+ * and no answer block.
  */
 import { createInterface } from 'node:readline'
+import { pathToFileURL } from 'node:url'
 
 import { LlmHelper } from '../llm.js'
 import { LocalPipelineProvider } from '../pipeline.js'
@@ -17,7 +24,7 @@ import { createOpenAiLlm } from './llm-openai.js'
 import { formatSearchResult, mergeResults } from './format.js'
 
 export const SERVER_NAME = 'yuansource'
-export const SERVER_VERSION = '1.0.0'
+export const SERVER_VERSION = '1.0.1'
 export const DEFAULT_PROTOCOL_VERSION = '2025-06-18'
 const MAX_QUERIES = 5
 const MAX_RESULTS = 20
@@ -47,13 +54,15 @@ const TOOL = {
   },
 }
 
-/** Build the provider from environment variables; without a key it runs heuristic-only. */
+/** Build the provider from environment variables; without a full route it runs retrieval-only. */
 export function buildProvider(env = process.env) {
-  const baseURL = env.YUANSEARCH_LLM_BASE_URL ?? env.SINOLOOKMALL_BASE_URL ?? 'https://sinolookmall.com.cn:9093/v1'
-  const apiKey = env.YUANSEARCH_LLM_API_KEY ?? env.SINOLOOKMALL_API_KEY
-  const model = env.YUANSEARCH_LLM_MODEL ?? 'DeepSeek-V4.1-Flash'
-  if (typeof apiKey !== 'string' || apiKey.length === 0) {
-    process.stderr.write('[yuansource-mcp] no LLM key configured; running heuristic-only (no summary, no answer block)\n')
+  const baseURL = env.YS_BASEURL
+  const apiKey = env.YS_APIKEY
+  const model = env.YS_MODEL
+  if (typeof baseURL !== 'string' || baseURL.length === 0
+    || typeof apiKey !== 'string' || apiKey.length === 0
+    || typeof model !== 'string' || model.length === 0) {
+    process.stderr.write('[yuansource-mcp] YS_BASEURL / YS_APIKEY / YS_MODEL not fully configured; running retrieval-only (no summary, no answer block)\n')
     return new LocalPipelineProvider()
   }
   const llm = new LlmHelper({
@@ -64,7 +73,7 @@ export function buildProvider(env = process.env) {
   return new LocalPipelineProvider({ llm })
 }
 
-/** Clamp a requested result count. */
+/** Clamp a requested result count into the supported range. */
 function clamp(value, fallback) {
   const number = Number(value)
   if (!Number.isFinite(number)) return fallback
@@ -76,8 +85,6 @@ function clamp(value, fallback) {
  * @param options.provider - pipeline instance (injectable for tests).
  */
 export function createServer({ provider = buildProvider() } = {}) {
-  let initialised = false
-
   const ok = (id, result) => ({ jsonrpc: '2.0', id, result })
   const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } })
 
@@ -95,20 +102,18 @@ export function createServer({ provider = buildProvider() } = {}) {
     return formatSearchResult(mergeResults(results, limit))
   }
 
-  /** Handle one parsed JSON-RPC message; returns a response or null for notifications. */
+  /** Handle one parsed JSON-RPC message; returns a response, or null for a notification. */
   async function handle(message) {
     const id = message?.id
     const method = message?.method
     if (typeof method !== 'string') return fail(id ?? null, -32600, 'invalid request')
 
-    // Notifications carry no id and must not be answered.
     const isNotification = id === undefined || id === null
     if (method === 'notifications/initialized' || method === 'notifications/cancelled') return null
     if (isNotification) return null
 
     switch (method) {
       case 'initialize': {
-        initialised = true
         const requested = message.params?.protocolVersion
         return ok(id, {
           protocolVersion: typeof requested === 'string' ? requested : DEFAULT_PROTOCOL_VERSION,
@@ -148,7 +153,7 @@ export function createServer({ provider = buildProvider() } = {}) {
     }
   }
 
-  return { handle, search, get initialised() { return initialised } }
+  return { handle, search }
 }
 
 /** Wire the handler to newline-delimited JSON over stdio. */
@@ -177,10 +182,10 @@ export function serve(server, input = process.stdin, output = process.stdout) {
   return lines
 }
 
-const invokedDirectly = process.argv[1] !== undefined
-  && import.meta.url === new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href
+const isMainModule = process.argv[1] !== undefined
+  && import.meta.url === pathToFileURL(process.argv[1]).href
 
-if (invokedDirectly) {
+if (isMainModule) {
   process.stderr.write(`[yuansource-mcp] ${SERVER_NAME} ${SERVER_VERSION} ready on stdio\n`)
   serve(createServer())
 }
