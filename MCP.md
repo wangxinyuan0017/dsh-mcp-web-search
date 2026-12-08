@@ -1,120 +1,143 @@
-# 寻源 YuanSearch · MCP Server
+# 寻源 YuanSearch v1.0.1 · 分发与安装说明
 
-把同一套检索管线包装成 **MCP（Model Context Protocol）工具**，让任何支持 MCP 的客户端都能调用，不再局限于 DSH。
+## 包内容
 
-- 传输：stdio，换行分隔的 JSON-RPC 2.0（不带 Content-Length 头）
-- 工具：`web_search`
-- 依赖：**零第三方依赖**，只用 Node 内置模块
-- 复用：`pipeline.js`、`sources.js`、`text.js`、`html.js`、`llm.js` 原样复用，不复制逻辑
+| 文件 | 用途 |
+|---|---|
+| `local-dsh-web-search-yuansearch-1.0.1.tgz` | npm 标准包，供 `pnpm add` / 插件管理器按包安装（含 MCP server） |
+| `web-search-yuansearch-1.0.1.zip` | 完整源码目录（含 `test/`），解压后可作为本地目录插件安装 |
 
-## 启动
+tarball 只含运行时文件（`package.json` 的 `files` 白名单）：
+`index.js`、`pipeline.js`、`sources.js`、`text.js`、`html.js`、`llm.js`、`mcp/{mcp-server,llm-openai,format}.js`、`cordis.patch.yml`、`locale/*.json`、`docs/{DETAIL,MCP}.md`、`icon.svg`、`README.md`。
+
+zip 额外包含 `test/`（71 项单测），便于二次开发。
+
+## 版本记录
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| 1.0.1 | 2026-12-07 | 版本号同步为 1.0.1（`package.json` 与 MCP `SERVER_VERSION`），重新打包 tgz / zip（zip 条目改用跨平台正斜杠）；代码内容与 1.0.0 相同。 |
+| 1.0.0 | 2026-12-02 | 首个分发包。 |
+
+## 两种使用形态
+
+| 形态 | 入口 | 适用 |
+|---|---|---|
+| DSH 插件（原生 provider） | `index.js` | 在 DSH 里让 `web_search` 免费可用 |
+| MCP Server（通用） | `mcp/mcp-server.js` | Claude Code / Claude Desktop / 任何 MCP 客户端 |
+
+## 前置条件
+
+1. DSH 形态：目标机器已安装 DSH（本插件在 `0.2.2-rc.5` 上开发验证）。
+2. MCP 形态：Node 18+（需要全局 `fetch` 与 `AbortSignal.timeout`），不需要 DSH。
+3. 任一形态都需要能直连 `cn.bing.com`、`api.github.com`、`hn.algolia.com`。
+4. 语义层需要一个 OpenAI 兼容的模型路由；插件与 MCP 服务都**不内置地址或密钥**。
+
+## 安装方式 A：DSH 本地目录（推荐给开发者）
+
+1. 解压 zip，得到 `web-search-yuansearch/` 目录。
+2. 在 DSH GUI：「插件」→「添加插件」→ 选择该目录；或用 `plugin_manager install_bundle`，`target` 填绝对路径。
+3. 重启 DSH（模块代次刷新）。
+4. 「设置 → 插件 → 网页搜索与获取 → 网页搜索提供方」选择 **寻源 YuanSearch**。
+5. 在该插件行的 `config` 填 `llmProvider` / `llmModel` 指向你的对话模型路由，否则语义层不启用（只做检索）。
+
+## 安装方式 B：DSH tarball
 
 ```bash
-node mcp/mcp-server.js
+cd <你的 DSH profile 目录>
+pnpm add file:D:/path/to/local-dsh-web-search-yuansearch-1.0.1.tgz
 ```
 
-需要 Node 18+（用到全局 `fetch` 与 `AbortSignal.timeout`）。
+然后在 profile 的 `package.json` 的 `dsh.profile.bundles` 里加入 `@local/dsh-web-search-yuansearch`，重启并选中该 provider。也可以让插件管理器的 `target` 直接指向 `file:<tgz 绝对路径>`。
 
-## 环境变量
+## 安装方式 C：作为 MCP Server（不需要 DSH）
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `YUANSEARCH_LLM_BASE_URL` | `SINOLOOKMALL_BASE_URL` 或 `https://sinolookmall.com.cn:9093/v1` | OpenAI 兼容的 API base（含 `/v1`） |
-| `YUANSEARCH_LLM_API_KEY` | `SINOLOOKMALL_API_KEY` | API Key |
-| `YUANSEARCH_LLM_MODEL` | `DeepSeek-V4.1-Flash` | 模型 id |
-
-**没有配置 Key 时会降级运行**：检索、去重、重排、配额照常工作，但没有模型摘要和答案块（只返回来源列表）。日志写到 stderr，不会污染协议流。
-
-## 工具定义
-
-```json
-{
-  "name": "web_search",
-  "inputSchema": {
-    "type": "object",
-    "properties": {
-      "queries": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 5 },
-      "maxResults": { "type": "integer", "minimum": 1, "maximum": 20 }
-    },
-    "required": ["queries"]
-  }
-}
+```bash
+node <解压目录>/mcp/mcp-server.js
 ```
 
-返回的 `content[0].text` 是纯文本：外部内容提示 + 答案块 + `Sources:` 列表（标题、链接、摘要、日期、截断提示）。
-
-多查询会**串行执行并合并去重**，`maxResults` 控制最终来源数（默认 10）。
-
-## 客户端配置
-
-**Claude Code / Claude Desktop（`claude_desktop_config.json` 或 `.mcp.json`）**
+Claude Code / Claude Desktop 配置示例：
 
 ```json
 {
   "mcpServers": {
     "yuansource": {
       "command": "node",
-      "args": ["D:/常用软件/deepseek harness/常用工作区/plugins/web-search-yuansearch/mcp/mcp-server.js"],
+      "args": ["D:/path/to/web-search-yuansearch/mcp/mcp-server.js"],
       "env": {
-        "YUANSEARCH_LLM_API_KEY": "sk-...",
-        "YUANSEARCH_LLM_MODEL": "DeepSeek-V4.1-Flash"
+        "YS_BASEURL": "https://your-endpoint.example/v1",
+        "YS_APIKEY": "<your-key>",
+        "YS_MODEL": "<your-model-id>"
       }
     }
   }
 }
 ```
 
-Windows 上 `command` 也可以写 `node.exe` 的绝对路径；路径含空格时用引号包住整个数组元素即可（JSON 已处理）。
+环境变量（三项缺一即降级为纯检索）：
 
-**DSH**
-
-DSH 本身已经能把它当原生 provider 用（`web-search-yuansearch` 插件行），所以 MCP 主要给**其他客户端**用。如果希望 DSH 也走 MCP，可用 DSH 的 MCP bundle 配置接入同一个 `command` 与 `args`，具体字段见 DSH 文档的 MCP bundle 章节。
-
-**其他自研 agent**
-
-任何能跑 stdio MCP 客户端的框架都行；直接说“给模型一个 `web_search` 工具”即可。
-
-## 协议行为
-
-| 方法 | 处理 |
+| 变量 | 说明 |
 |---|---|
-| `initialize` | 回显客户端的 `protocolVersion`，声明 `tools` 能力 |
-| `notifications/initialized` | 不响应（通知无 id） |
-| `tools/list` | 返回 `web_search` |
-| `tools/call` | 执行检索；参数错误以 `isError: true` 返回而不是抛协议错误 |
-| `ping` | `{}` |
-| `resources/list`、`resources/templates/list`、`prompts/list` | 返回空列表，兼容探测类客户端 |
-| `logging/setLevel` | `{}` |
-| 未知方法 | JSON-RPC `-32601` |
-| 非法 JSON | `-32700` |
+| `YS_BASEURL` | OpenAI 兼容 base（含 `/v1`） |
+| `YS_APIKEY` | API Key（Bearer） |
+| `YS_MODEL` | 模型 id |
 
-## 与 DSH provider 的差异
+协议细节、工具 schema 与限制见 `docs/MCP.md`。
 
-| 项目 | DSH provider | MCP server |
-|---|---|---|
-| 工具名 | `web_search`（由 `dsh-tool-web` 提供） | `web_search`（本服务自己声明） |
-| 工具上限 | 工具层统一 800 字符/条、60 秒 | 无工具层，时间预算仍在管线（50 秒） |
-| 模型调用 | `ctx.llm` 服务 | 直接调 OpenAI 兼容 HTTP |
-| 多个 query | 工具层并发合并 | 服务内串行合并 |
-| 展示 | DSH 搜索卡片与结果渲染 | 纯文本（markdown 链接） |
+## 发布到 npm（可选）
 
-## 已知限制
+包目前 `private: true`，只做本地分发。若要公开发布：
 
-- 仍然是抓 Bing 结果页，不是自建索引；Bing 降级时结果会变少。
-- 不执行 JavaScript、不处理 PDF。
-- 抓取属灰色地带，可能遇到验证码。
-- 每次调用有 3~5 次模型请求，耗时通常 20~40 秒；客户端要有足够的工具超时。
-- stdio 单进程顺序处理请求，多个客户端同时用请各自启动一个进程。
+1. 把 `private` 改为 `false`，包名换成自己的 scope（如 `@yourname/dsh-web-search-yuansearch`）。
+2. 同步改 `cordis.patch.yml` 里 `name` 字段（两处必须一致）。
+3. `npm login` 后 `npm publish`。
+4. 使用者 `pnpm add @yourname/dsh-web-search-yuansearch`；MCP 形态可直接 `npx yuansource-mcp`（若 bin 保留）。
 
-## 自测
+## 验证
 
 ```bash
-node test/mcp.test.js        # 12 项：协议、工具、合并、渲染、OpenAI 适配器
+cd web-search-yuansearch
+node test/html.test.js
+node test/sources.test.js
+node test/text.test.js
+node test/llm.test.js
+node test/pipeline.test.js
+node test/mcp.test.js
 ```
 
-手动冒烟（不联网也能验证协议）：
+沙箱环境禁止子进程，不能 `node --test`；逐个文件运行即可。
+
+MCP 手动冒烟（不联网也能验证协议）：
 
 ```bash
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | node mcp/mcp-server.js
 ```
+
+## 配置项（DSH 形态）
+
+```yaml
+- id: web-search-yuansearch
+  name: '@local/dsh-web-search-yuansearch'
+  config:
+    llmProvider: <你的对话模型路由 id>
+    llmModel: <该路由下的模型 id>
+```
+
+可调常量在 `pipeline.js` 顶部：`DEFAULT_SOURCE_QUOTA`、`DEFAULT_PAGE_LIMIT`、`totalBudgetMs`、`synthesisReserveMs`、`poolLimit`。
+
+## 已知限制
+
+- 召回来自 Bing 公开结果页，不是自建索引；Bing 降级时结果会变少。
+- 不执行 JavaScript，读不到 JS 渲染页面；不处理 PDF。
+- 抓取属灰色地带，可能遇到验证码/限流。
+- GitHub 未认证搜索限流约 10 次/分钟。
+- 每次搜索 3~5 次模型调用，通常 20~40 秒；MCP 客户端要留足工具超时。
+
+## 卸载
+
+```bash
+plugin_manager remove_bundle @local/dsh-web-search-yuansearch
+```
+
+然后把「网页搜索提供方」切回 `DeepSeek 服务端搜索` 或 `DeepSeek Search API`；插件目录可自行删除。MCP 形态直接停掉进程、删掉客户端配置即可。
