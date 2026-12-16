@@ -1,4 +1,5 @@
 [![M8ven Score](https://m8ven.ai/badge/mcp/wangxinyuan0017-dsh-mcp-web-search-v8evcn?v=a5a9b93e3d1c2a55205ecb2ca02df8e8)](https://m8ven.ai/mcp/wangxinyuan0017-dsh-mcp-web-search-v8evcn?s=readme)
+
 这是一个面向 DSH (DeepSeek Harness) 的联网搜索 MCP 服务器。
 
 ## 功能特性
